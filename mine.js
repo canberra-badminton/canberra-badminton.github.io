@@ -43,6 +43,10 @@ $("shot").onchange = ev => {
         return n > px.length / 4 * .2; // 彩色占两成以上 = 有安排
       }));
       busyWeek = iso(dateOf(0)); single = false; $("dlg").close(); draw();
+      const n = document.querySelectorAll("[data-free]").length;
+      const empty = busy.flat().filter(x => !x).length === 0;
+      $("dlg").innerHTML = `<p>${n ? "找到 <b>" + n + "</b> 段可订时间（绿色块）。" : empty ? "没识别到任何空闲：两个点可能点偏了，请重新上传。" : "这一周里，你的空闲时间和场地空位对不上。可以试试“下周”，切换后要重新上传。"}</p><form method="dialog"><button class="tool">知道了</button></form>`;
+      $("dlg").showModal();
     };
     $("dlg").showModal();
   };
