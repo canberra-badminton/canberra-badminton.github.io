@@ -48,18 +48,9 @@ footer{margin-top:20px;color:var(--sub);font-size:13px}
 <body>
 <header>
 <h1>堪培拉羽毛球周表</h1>
-<div class="tree">
-<span>再长高，我会碰到月亮吗？</span>
-<svg width="64" height="66" viewBox="0 0 64 66" aria-hidden="true">
-<path d="M52 2a9 9 0 1 0 10 13a8 8 0 0 1-10-13z" fill="#ffd45c"/>
-<g fill="#ffd45c"><circle cx="45" cy="19" r="1.5"/><circle cx="48" cy="15" r="2"/></g>
-<rect x="24" y="48" width="7" height="15" rx="3" fill="#a9744f"/>
-<g fill="#7fcf8a"><circle cx="27" cy="31" r="14"/><circle cx="15" cy="42" r="11"/><circle cx="39" cy="42" r="11"/><circle cx="27" cy="44" r="12"/></g>
-<path d="M15 64q12-4 25 0" fill="none" stroke="#7fcf8a" stroke-width="2" stroke-linecap="round"/>
-</svg>
-</div>
+<span aria-hidden="true" style="font-size:18px">🌿</span>
 </header>
-<p class="sub">点任意色块看价格、地址和链接；点日期只看那一天。灰色划线表示已知停场。色块里可以把场次加进日历。资料更新时间：2026-12-30（三天更新一次）<span id="checked"></span>。</p>
+<p class="sub">点任意色块看价格、地址和链接；点日期只看那一天。灰色划线表示已知停场。色块里可以把场次加进日历。资料更新时间：2026-12-30（每天自动检查一次）<span id="checked"></span>。</p>
 <div class="note"><b>现在是暑假，出门前一定先确认。</b>下面是平时的常规时间，很多俱乐部圣诞到一月停场，有些二月才恢复。</div>
 <p>想随时打：<a href="https://www.cbrbadminton.com.au/" target="_blank" rel="noopener">Canberra Badminton Centre</a>（27 Lithgow St, Fyshwick），官网写的是周一至五 10:00–24:00、周末 8:00–24:00。订场每小时 $35（10–17点）、$45（17–22点）、$25（22点后）。</p>
 <div class="bar">
@@ -68,6 +59,8 @@ footer{margin-top:20px;color:var(--sub);font-size:13px}
   <button class="tool" id="prev">‹ 上周</button><button class="tool" id="now">本周</button><button class="tool" id="next">下周 ›</button>
   <button class="tool" id="mode">看一天</button>
   <button class="tool" id="select">选择导入</button>
+  <label class="tool" style="border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer">传日程找空场<input id="shot" type="file" accept="image/*" hidden></label>
+  <a href="https://portal.anu-sport.com.au/ResourceAvailability" target="_blank" rel="noopener">ANU 场地空位 ↗</a>
 </div>
 <main class="wrap"><div class="cal" id="week"></div></main>
 <div id="pick" hidden></div>
@@ -149,7 +142,14 @@ const INFO = {
 // ===== 球友评价：建好 Google 表单后，把两个链接填进引号里 =====
 const FORM_URL = "";     // 表单的分享链接
 const REVIEWS_CSV = "";  // 回复表格“发布到网络”得到的 CSV 链接
-let reviews = [], status = null;
+let reviews = [], status = null, admin = {marks:[], audience:{}};
+function markOf(k, d){ return admin.marks.filter(m => m.club === k && d >= m.from && d <= m.to).pop(); }
+function tag(k, d){
+  const m = markOf(k, d), hol = admin.holiday;
+  if (m) return {"停场":"✕停场 ","售罄":"售罄 ","开放":"✓开 "}[m.status] || "";
+  return hol && d >= hol[0] && d <= hol[1] ? "？未确认 " : "";
+}
+const isOff = (k, d) => { const m = markOf(k, d); return m ? m.status !== "开放" : (OFF[k] || []).some(r => d >= r[0] && d <= r[1]); };
 const esc = x => String(x || "").replace(/[&<>"']/g, m => "&#" + m.charCodeAt(0) + ";");
 function parseCSV(t){
   const rows = [[""]]; let quoted = false;
@@ -200,6 +200,7 @@ function layout(list){
   return Math.max(1, ends.length);
 }
 
+function freeBlocks(){ return ""; }
 function draw(){
   const key = $("q").value.trim().toLowerCase();
   const height = (END - START) * PX;
@@ -211,18 +212,18 @@ function draw(){
     const list = S.filter(s => {
       const c = C[s[3]], v = V[s[4]];
       return s[0] === d && (!$("area").value || v[2] === $("area").value) && (c[0]+v[0]+v[1]).toLowerCase().includes(key);
-    }).map(s => ({s, off: (OFF[s[3]] || []).some(r => id >= r[0] && id <= r[1])}));
+    }).map(s => ({s, off: isOff(s[3], id)}));
     const lanes = layout(list);
     const events = list.map(e => {
       const s = e.s, c = C[s[3]], v = V[s[4]], k = S.indexOf(s) + "|" + id;
       e.date = id;
       shown.push(e);
-      return `<button class="ev ${e.off ? "off" : ""} ${picked.has(k) ? "sel" : ""}" data-i="${shown.length-1}" style="--c:${COLORS[v[2]]};top:${(mins(s[1])/60-START)*PX}px;height:${(mins(s[2])-mins(s[1]))/60*PX-2}px;left:calc(${e.lane/lanes*100}% + 1px);width:calc(${100/lanes}% - 2px)"><b>${picked.has(k) ? "✓ " : ""}${changed(s[3]) ? "⚠ " : ""}${c[0]}</b>${s[1]}–${s[2]}${single ? `<br>${c[1]}<br>${v[0]}` : ""}</button>`;
+      return `<button class="ev ${e.off ? "off" : ""} ${picked.has(k) ? "sel" : ""}" data-i="${shown.length-1}" style="--c:${COLORS[v[2]]};top:${(mins(s[1])/60-START)*PX}px;height:${(mins(s[2])-mins(s[1]))/60*PX-2}px;left:calc(${e.lane/lanes*100}% + 1px);width:calc(${100/lanes}% - 2px)"><b>${picked.has(k) ? "✓ " : ""}${tag(s[3], id)}${admin.audience[s[3]] ? "【" + esc(admin.audience[s[3]]) + "】" : ""}${changed(s[3]) ? "⚠ " : ""}${c[0]}</b>${s[1]}–${s[2]}${single ? `<br>${c[1]}<br>${v[0]}` : ""}</button>`;
     }).join("");
     const n = new Date(), top = (n.getHours() + n.getMinutes()/60 - START) * PX;
     html += `<div class="col ${isToday ? "today" : ""}" style="flex:${lanes} 0 ${single ? lanes*76 : Math.max(80, lanes*42)}px">
       <button class="head" data-d="${d}">${DAYS[d]} <span>${date.getDate()}</span><br><small>${date.getMonth()+1}月</small></button>
-      <div class="body" style="height:${height}px">${events}${isToday && top > 0 && top < height ? `<div class="now" style="top:${top}px"></div>` : ""}</div></div>`;
+      <div class="body" style="height:${height}px">${events}${freeBlocks(id, d)}${isToday && top > 0 && top < height ? `<div class="now" style="top:${top}px"></div>` : ""}</div></div>`;
   });
   $("week").innerHTML = html;
   $("mode").textContent = single ? "看一周" : "看一天";
@@ -243,7 +244,10 @@ $("week").onclick = ev => {
   const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(v[1]);
   $("dlg").innerHTML = `<h3>${c[0]}</h3>
     <p class="time">${DAYS[s[0]]} ${s[1]}–${s[2]}</p>
-    ${e.off ? '<p><span class="flag">这一天已知停场</span></p>' : ""}
+    ${e.off ? '<p><span class="flag">这一天停场或售罄</span></p>' : ""}
+    <p><b>${tag(s[3], e.date)}</b>${esc((markOf(s[3], e.date) || {}).note)}</p>
+    ${admin.audience[s[3]] ? `<p>👥 ${esc(admin.audience[s[3]])}</p>` : ""}
+    ${((status && status.clubs[s[3]]) || {}).hint ? `<p class="sub">自动检查在页面上看到：“${esc(status.clubs[s[3]].hint)}”</p>` : ""}
     <p>💰 ${c[1]}</p><p>📍 ${v[0]}<br>${v[1]}</p><p>${s[5] || ""} ${c[3]}</p>
     <p><a href="${c[2]}" target="_blank" rel="noopener">俱乐部页面 ↗</a>　<a href="${map}" target="_blank" rel="noopener">地图 ↗</a></p>
     ${changed(s[3]) ? '<p><span class="flag">⚠ 来源页面最近有变动，请点开确认</span></p>' : ""}
@@ -262,7 +266,7 @@ const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.ma
 const pad = n => String(n).padStart(2,"0");
 const stamp = (date, t) => date.replace(/-/g,"") + "T" + t.replace(":","") + "00";
 function canImport(s, date){
-  return new Date(date + "T" + s[2] + ":00") > new Date() && !(OFF[s[3]] || []).some(r => date >= r[0] && date <= r[1]);
+  return new Date(date + "T" + s[2] + ":00") > new Date() && !isOff(s[3], date);
 }
 const label = (s, date) => +date.slice(5,7) + "月" + +date.slice(8) + "日 " + s[1] + " " + C[s[3]][0];
 function googleLink(s, date, words){
@@ -326,6 +330,13 @@ fetch("status.json", {cache: "no-store"}).then(r => r.ok ? r.json() : Promise.re
   draw();
 }).catch(() => {});
 }
+function loadAdmin(){
+  fetch("admin.json", {cache: "no-store"}).then(r => r.ok ? r.json() : Promise.reject())
+    .then(j => { admin = {marks:[], audience:{}, ...j}; draw(); })
+    .catch(() => { $("checked").textContent += "；admin.json 读取失败（检查格式）"; });
+}
+loadAdmin();
+setInterval(loadAdmin, 3600000);
 loadStatus();
 setInterval(loadStatus, 3600000);
 
@@ -340,5 +351,6 @@ setInterval(draw, 60000); // 每分钟刷新“现在”的红线和日期
 // 打开时滚到傍晚
 document.querySelector(".wrap").scrollTop = (16 - START) * PX;
 </script>
+<script src="mine.js"></script>
 </body>
 </html>
